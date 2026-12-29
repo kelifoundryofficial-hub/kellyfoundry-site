@@ -3,8 +3,6 @@
 (function () {
   'use strict';
 
-  var MAIL_TO = 'kelifoundry.official@gmail.com';
-
   /* ---------- header state ---------- */
   var header = document.getElementById('header');
   function onScroll() {
@@ -85,29 +83,42 @@
   if (form) {
     var status = document.getElementById('form-status');
 
-    form.addEventListener('submit', function (e) {
-      e.preventDefault();
-      if (!form.checkValidity()) {
-        form.reportValidity();
-        return;
+    var address = document.getElementById('mail-to');
+    var recipient = address ? address.textContent.trim() : 'kelifoundry.official@gmail.com';
+    var manual = document.getElementById('manual-copy');
+    var copyAddress = document.getElementById('copy-address');
+    var copyInquiry = document.getElementById('copy-inquiry');
+
+    // WebKit can restore these controls before this script runs on Back.
+    var item = new URLSearchParams(location.search).get('item');
+    var inquiryText = document.getElementById('f-msg');
+    if (item && !inquiryText.value && !getTypes().length) {
+      inquiryText.value = item + ' 문의\n희망 용량 및 요청 사항 ';
+      var finishedProduct = ['OEM', 'ODM', '키링 향수'].includes(item);
+      form.querySelectorAll('input[name="type"]')[finishedProduct ? 0 : 1].checked = true;
+    }
+
+    function message(text, error) {
+      if (status) {
+        status.style.color = error ? '#9a302b' : '';
+        status.textContent = text;
       }
-
-      var types = Array.prototype.slice
-        .call(form.querySelectorAll('input[name="type"]:checked'))
-        .map(function (c) { return c.value; });
-
-      if (types.length === 0) {
-        if (status) {
-          status.style.color = '#d9508a';
-          status.textContent = '문의 유형을 하나 이상 선택해 주세요.';
-        }
-        var typeField = document.getElementById('typeField');
-        if (typeField && typeField.scrollIntoView) {
-          typeField.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        return;
+      if (manual) {
+        manual.hidden = true;
+        manual.value = '';
       }
+    }
 
+    form.addEventListener('input', function () { message(''); });
+
+    function getTypes() {
+      return Array.prototype.map.call(
+        form.querySelectorAll('input[name="type"]:checked'),
+        function (c) { return c.value; }
+      );
+    }
+
+    function inquiry(types) {
       function val(id) {
         var el = document.getElementById(id);
         return el ? String(el.value || '').trim() : '';
@@ -122,7 +133,7 @@
         '담당자명: ' + val('f-name'),
         '연락처: ' + val('f-phone'),
         '이메일: ' + val('f-email'),
-        '문의 유형: ' + types.join(', '),
+        '문의 유형: ' + (types.join(', ') || '미정'),
         '예상 수량: ' + qty,
         '희망 납기: ' + due,
         '',
@@ -130,16 +141,49 @@
         val('f-msg')
       ];
 
-      var subject = '[켈리파운더리 견적 문의] ' + company + ' — ' + types.join(', ');
-      var href = 'mailto:' + MAIL_TO
-        + '?subject=' + encodeURIComponent(subject)
-        + '&body=' + encodeURIComponent(lines.join('\n'));
+      return {
+        subject: '[켈리파운더리 견적 문의] ' + company + ' — ' + types.join(', '),
+        body: lines.join('\n')
+      };
+    }
 
-      if (status) {
-        status.style.color = '#2f9e80';
-        status.textContent = '메일 앱이 열립니다. 열리지 않으면 ' + MAIL_TO + ' 으로 직접 보내 주세요.';
+    async function copy(text, label) {
+      try {
+        await navigator.clipboard.writeText(text);
+        message(label + ' 복사 완료. 메일 앱이나 웹메일에 붙여 넣어 직접 보내 주세요.');
+      } catch (err) {
+        message('자동 복사가 되지 않았습니다. 아래 선택된 내용을 길게 누르거나 복사해 주세요.');
+        manual.hidden = false;
+        manual.value = text;
+        manual.focus();
+        manual.select();
       }
-      window.location.href = href;
+    }
+
+    if (copyAddress) copyAddress.addEventListener('click', function () {
+      copy(recipient, '주소');
+    });
+    if (copyInquiry) copyInquiry.addEventListener('click', function () {
+      copy(inquiry(getTypes()).body, '문의 내용');
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      message('');
+      if (!form.reportValidity()) return;
+      var types = getTypes();
+      if (!types.length) {
+        var firstType = form.querySelector('input[name="type"]');
+        firstType.setCustomValidity('문의 유형을 하나 이상 선택해 주세요.');
+        firstType.reportValidity();
+        firstType.setCustomValidity('');
+        return;
+      }
+      var draft = inquiry(types);
+      message('아직 발송되지 않았습니다. 메일 앱이 열리지 않으면 ‘문의 내용 복사’를 이용해 주세요.');
+      window.location.href = 'mailto:' + recipient
+        + '?subject=' + encodeURIComponent(draft.subject)
+        + '&body=' + encodeURIComponent(draft.body);
     });
   }
 
