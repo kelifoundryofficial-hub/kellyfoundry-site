@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var MAIL_TO = 'keli.official@gmail.com';
+  var MAIL_TO = 'kelifoundry.official@gmail.com';
 
   /* ---------- header state ---------- */
   var header = document.getElementById('header');
